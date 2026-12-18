@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; script-src 'self' file:; style-src 'self' 'unsafe-inline' file:; img-src file: data: blob:; media-src file: data: blob:">
+  <title>WallCaster</title>
+  <link rel="stylesheet" href="control.css">
+</head>
+<body>
+<header id="toolbar">
+  <div class="brand">WallCaster <span id="projName">untitled</span></div>
+  <div class="group">
+    <button id="btnNew" title="New project">New</button>
+    <button id="btnOpen" title="Open project (Ctrl+O)">Open…</button>
+    <button id="btnSave" title="Save (Ctrl+S)">Save</button>
+    <button id="btnSaveAs" title="Save as (Ctrl+Shift+S)">Save as…</button>
+  </div>
+  <div class="group">
+    <button id="btnUndo" title="Undo (Ctrl+Z)">↶</button>
+    <button id="btnRedo" title="Redo (Ctrl+Y)">↷</button>
+  </div>
+  <div class="group">
+    <label for="displaySel">Projector display</label>
+    <select id="displaySel"></select>
+    <button id="btnOutput" class="primary">Open output</button>
+  </div>
+  <div class="group">
+    <label for="resSel">Resolution</label>
+    <select id="resSel"></select>
+  </div>
+  <div class="group">
+    <label for="globalSel">Full-frame test</label>
+    <select id="globalSel"></select>
+  </div>
+  <div class="group">
+    <label class="chk"><input type="checkbox" id="chkGuides"> Guides on projector</label>
+    <button id="btnBlackout" title="Blackout projector output (B)">Blackout</button>
+  </div>
+  <div class="spacer"></div>
+  <label class="chk" title="Show the panel for controlling the projector over Wi-Fi (ADB). Not needed for mapping."><input type="checkbox" id="chkAdb"> Projector controls</label>
+  <button id="btnHelp" title="Help & shortcuts">?</button>
+</header>
+
+<main>
+  <!-- ======================= Projector (ADB) ======================= -->
+  <aside id="left">
+    <section class="panel">
+      <div class="panel-h">Projector <span class="grow"></span><span id="adbDot" class="dot"></span><span id="adbState" class="muted">Not connected</span></div>
+      <div id="adbMissing" class="notice" hidden>
+        <div>ADB (Android Debug Bridge) is needed to control the projector.</div>
+        <button id="btnGetAdb" class="primary">Download ADB</button>
+        <small class="muted">Downloads Google's official Android platform-tools (~7 MB) into this app's data folder.</small>
+      </div>
+      <div class="row">
+        <input id="ipInput" placeholder="Projector IP, e.g. 192.168.1.50" spellcheck="false">
+        <button id="btnConnect" class="primary">Connect</button>
+      </div>
+      <div class="row">
+        <button id="btnScan">Find on network</button>
+        <button id="btnDisconnect">Disconnect</button>
+      </div>
+      <div id="scanResults" class="chips"></div>
+      <div id="devInfo" class="info"></div>
+    </section>
+
+    <section class="panel needs-adb">
+      <div class="panel-h">Remote</div>
+      <div class="remote">
+        <div class="dpad">
+          <button data-key="KEYCODE_DPAD_UP" class="k-up" title="Up">▲</button>
+          <button data-key="KEYCODE_DPAD_LEFT" class="k-left" title="Left">◀</button>
+          <button data-key="KEYCODE_DPAD_CENTER" class="k-ok" title="OK">OK</button>
+          <button data-key="KEYCODE_DPAD_RIGHT" class="k-right" title="Right">▶</button>
+          <button data-key="KEYCODE_DPAD_DOWN" class="k-down" title="Down">▼</button>
+        </div>
+        <div class="keys">
+          <button data-key="KEYCODE_BACK">Back</button>
+          <button data-key="KEYCODE_HOME">Home</button>
+          <button data-key="KEYCODE_MENU">Menu</button>
+          <button data-key="KEYCODE_SETTINGS">Settings</button>
+          <button data-key="KEYCODE_VOLUME_DOWN">Vol −</button>
+          <button data-key="KEYCODE_VOLUME_MUTE">Mute</button>
+          <button data-key="KEYCODE_VOLUME_UP">Vol +</button>
+          <button data-key="KEYCODE_MEDIA_PLAY_PAUSE">▶❚❚</button>
+          <button data-key="KEYCODE_SLEEP">Sleep</button>
+          <button data-key="KEYCODE_WAKEUP">Wake</button>
+          <button data-key="KEYCODE_POWER">Power</button>
+          <button data-key="KEYCODE_TV_INPUT">Input</button>
+        </div>
+      </div>
+      <div class="row">
+        <input id="textInput" placeholder="Type text into the projector" spellcheck="false">
+        <button id="btnText">Send</button>
+      </div>
+    </section>
+
+    <section class="panel needs-adb">
+      <div class="panel-h">Apps &amp; inputs</div>
+      <div class="row">
+        <button id="btnLoadApps">Load apps</button>
+        <input id="appFilter" placeholder="Filter, e.g. hdmi" spellcheck="false">
+      </div>
+      <div class="row">
+        <select id="appSel"></select>
+        <button id="btnLaunch">Launch</button>
+      </div>
+    </section>
+
+    <section class="panel needs-adb">
+      <div class="panel-h">Projector screen <span class="grow"></span><button id="btnSnap" class="small">Snapshot</button></div>
+      <img id="snapImg" alt="" hidden>
+      <small class="muted">Shows the projector's own Android screen (menus, apps), not your PC output.</small>
+    </section>
+
+    <section class="panel needs-adb">
+      <div class="panel-h">ADB shell</div>
+      <div class="row">
+        <input id="shellInput" placeholder="e.g. getprop ro.product.model" spellcheck="false">
+        <button id="btnShell">Run</button>
+      </div>
+      <pre id="shellOut" hidden></pre>
+    </section>
+
+    <details class="panel">
+      <summary>How to turn on ADB (Android projectors)</summary>
+      <ol class="steps">
+        <li>Phone-style Android (e.g. Nebula Capsule 1st gen): Settings → About → tap <b>Build number</b> 7 times.<br>
+            <span class="muted">Android TV / Google TV (e.g. Capsule II and later): Settings → Device Preferences → About → <b>Build</b> ×7.</span></li>
+        <li>Go back to <b>Developer options</b> and turn on <b>USB debugging</b> (and <b>Network/ADB debugging</b> if listed).</li>
+        <li>Find the projector's IP: Settings → Network &amp; Internet → your Wi‑Fi network.</li>
+        <li>Enter the IP above and click <b>Connect</b> (or use <b>Find on network</b>).</li>
+        <li>On the projector, accept <b>"Allow USB debugging?"</b>. Tick <b>Always allow</b>.</li>
+      </ol>
+      <p class="muted">On older Android projectors (Android 7–9), Wi‑Fi ADB usually has to be switched on over USB. Connect a USB <i>data</i> cable, then click the button below. Repeat this after each projector restart.</p>
+      <button id="btnUsbTcpip">Enable Wi‑Fi ADB over USB</button>
+      <p class="muted">For mapping, turn off <b>auto keystone</b> and set keystone to 0 in the projector's settings. This app does all the warping, and keystone correction lowers sharpness.</p>
+    </details>
+  </aside>
+
+  <!-- ======================= Stage ======================= -->
+  <section id="center">
+    <div id="stage">
+      <div id="frame">
+        <canvas id="gl"></canvas>
+        <canvas id="overlay" tabindex="0"></canvas>
+        <div id="badges"></div>
+      </div>
+      <div id="viewCtl">
+        <button class="small" id="zoomOut" title="Zoom out (Ctrl −)">−</button>
+        <span id="zoomLabel">100%</span>
+        <button class="small" id="zoomIn" title="Zoom in (Ctrl +)">+</button>
+        <button class="small" id="zoomFit" title="Fit the projection to the window (Ctrl 0)">Fit</button>
+        <button class="small" id="zoomAll" title="Zoom out to show every surface, including corners outside the projection">Show all</button>
+      </div>
+    </div>
+    <div id="hint">Drag corners to pin surfaces onto your objects · Shift+drag = fine · Arrows nudge 1px (Shift 10px) · Tab cycles corners · Scroll to zoom the view, drag empty space to pan · Alt+drag / Alt+scroll moves and zooms the picture inside a surface · Double-click a mask edge to add a point, right-click a point to remove it</div>
+  </section>
+
+  <!-- ======================= Layers / inspector ======================= -->
+  <aside id="right">
+    <section class="panel">
+      <div class="panel-h">Layers</div>
+      <ul id="layers"></ul>
+      <div class="row wrap">
+        <button id="btnAddSurface" class="primary">+ Surface</button>
+        <button id="btnAddMask">+ Mask</button>
+        <button id="btnDup" title="Duplicate (Ctrl+D)">Duplicate</button>
+        <button id="btnUp" title="Move up">▲</button>
+        <button id="btnDown" title="Move down">▼</button>
+        <button id="btnDelete" class="danger" title="Delete (Del)">Delete</button>
+      </div>
+      <div class="row">
+        <label class="muted" for="allSel">All surfaces →</label>
+        <select id="allSel"></select>
+      </div>
+      <div class="row">
+        <label class="muted" for="templateSel">Add template</label>
+        <select id="templateSel"></select>
+      </div>
+      <small class="muted">Masks always draw above surfaces (black). Use them for windows and doors, or anything that shouldn't be lit.</small>
+    </section>
+    <section class="panel grow-panel">
+      <div class="panel-h">Inspector</div>
+      <div id="inspector"></div>
+    </section>
+  </aside>
+</main>
+
+<footer id="status"><span id="statusMsg">Ready</span><span id="coords"></span></footer>
+
+<dialog id="helpDlg">
+  <h2>WallCaster</h2>
+  <h3>Getting set up</h3>
+  <ol>
+    <li>Connect the projector to the PC with HDMI. Press <b>Win+P → Extend</b>.</li>
+    <li>In Windows Display settings, set the projector display to its native resolution (or 1280×720) at 100% scale, and set <b>Resolution</b> here to match.</li>
+    <li>Choose the projector in <b>Projector display</b> and click <b>Open output</b>.</li>
+    <li>Use <b>Full-frame test → Focus star</b> to focus, then <b>Alignment grid</b> to check that the image fills the frame.</li>
+    <li>Add a <b>Surface</b> for each flat face (wall panel, box face, window). Drag its 4 corners onto the real corners while watching the projection.</li>
+    <li>Add <b>Masks</b> over areas that must stay dark, such as windows on a house front or the background around a box.</li>
+  </ol>
+  <h3>Shortcuts</h3>
+  <table>
+    <tr><td>Drag corner / inside</td><td>Move corner / whole shape</td></tr>
+    <tr><td>Shift + drag</td><td>Fine (¼ speed)</td></tr>
+    <tr><td>Arrows</td><td>Nudge selected corner or shape 1px (Shift 10px, Alt 0.25px)</td></tr>
+    <tr><td>Tab / Shift+Tab, 1–4</td><td>Select next / previous corner, corner N</td></tr>
+    <tr><td>Esc</td><td>Deselect corner, then shape</td></tr>
+    <tr><td>Del</td><td>Delete mask point or layer</td></tr>
+    <tr><td>Double-click mask edge</td><td>Add point · right-click point removes it</td></tr>
+    <tr><td>Scroll · drag empty space</td><td>Zoom the editor view · pan it (Ctrl+0 fits, Ctrl +/− zooms)</td></tr>
+    <tr><td>Alt + drag · Alt + scroll</td><td>Move · zoom the picture inside the selected surface</td></tr>
+    <tr><td>H · G · B</td><td>Hide layer · guides on projector · blackout</td></tr>
+    <tr><td>Ctrl+Z / Ctrl+Y</td><td>Undo / redo</td></tr>
+    <tr><td>Ctrl+D · Ctrl+S · Ctrl+O</td><td>Duplicate · save · open</td></tr>
+  </table>
+  <form method="dialog"><button class="primary">Close</button></form>
+</dialog>
+
+<script src="patterns.js"></script>
+<script src="themes/fx.js"></script>
+<script src="themes/christmas.js"></script>
+<script src="themes/halloween.js"></script>
+<script src="themes/holidays.js"></script>
+<script src="themes/nature.js"></script>
+<script src="themes/dimension.js"></script>
+<script src="themes/dimension2.js"></script>
+<script src="themes/art.js"></script>
+<script src="themes/arcade.js"></script>
+<script src="themes/custom.js"></script>
+<script src="themes/shows.js"></script>
+<script src="slideshow.js"></script>
+<script src="renderer.js"></script>
+<script src="control.js"></script>
+</body>
+</html>

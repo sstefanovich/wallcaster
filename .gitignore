@@ -1,0 +1,22 @@
+# dependencies
+node_modules/
+
+# build output (npm run dist)
+dist/
+out/
+
+# logs and OS clutter
+npm-debug.log*
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# editor / local settings
+.vscode/
+.idea/
+.claude/settings.local.json
+
+# your own mapping projects and media (keep these out of the public repo)
+*.wallcaster.json
+my-projects/

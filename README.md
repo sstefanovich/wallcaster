@@ -38,7 +38,7 @@
 ### Option 1: build an installer
 
 ```bash
-git clone https://github.com/<your-username>/wallcaster.git
+git clone https://github.com/sstefanovich/wallcaster.git
 cd wallcaster
 npm install
 npm run dist

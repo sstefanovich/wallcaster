@@ -162,6 +162,18 @@
             ctx.fillText(String(i + 1), x * sx, y * sy + 0.5 * u);
           }
         });
+        // linked corners (touching another surface's corner): a dashed white ring
+        if (s.linkCorners) {
+          pts.forEach(([x, y]) => {
+            const linked = s.layers.some((o) => o !== L && o.visible && !o.locked
+              && (o.kind === 'quad' ? o.corners : o.points).some(([qx, qy]) => Math.hypot((qx - x) * sx, (qy - y) * sy) <= 4 * u));
+            if (!linked) return;
+            ctx.save();
+            ctx.setLineDash([3 * u, 2.5 * u]); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5 * u;
+            ctx.beginPath(); ctx.arc(x * sx, y * sy, r * 1.9, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          });
+        }
         if (sel.point != null && pts[sel.point]) {
           const [px, py] = pts[sel.point];
           ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1;
@@ -213,6 +225,12 @@
     }
 
     resize() {
+      if (this.fixedSize) { // off-screen rendering (video recording) at an exact size
+        const [fw, fh] = this.fixedSize;
+        if (this.c.width !== fw || this.c.height !== fh) { this.c.width = fw; this.c.height = fh; }
+        if (this.o.width !== fw || this.o.height !== fh) { this.o.width = fw; this.o.height = fh; }
+        return;
+      }
       const dpr = window.devicePixelRatio || 1;
       let w = Math.max(1, Math.round(this.c.clientWidth * dpr));
       let h = Math.max(1, Math.round(this.c.clientHeight * dpr));

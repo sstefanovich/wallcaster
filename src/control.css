@@ -95,6 +95,11 @@ body:not(.adb-ok) .needs-adb { opacity: .45; pointer-events: none; }
 #frame #overlay { outline: none; inset: auto; left: calc(-1 * var(--grab, 40px)); top: calc(-1 * var(--grab, 40px));
   width: calc(100% + 2 * var(--grab, 40px)); height: calc(100% + 2 * var(--grab, 40px)); }
 #stage { position: relative; }
+.filepick { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.filepick .fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+#standalonePanel select { flex: 1; }
+#standalonePanel progress { width: 100%; height: 8px; }
+#standalonePanel .row label { width: 52px; color: var(--muted); font-size: 12px; }
 #viewCtl { position: absolute; right: 10px; bottom: 10px; z-index: 5; display: flex; align-items: center; gap: 4px;
   background: rgba(20,22,28,.85); border: 1px solid var(--line); border-radius: 6px; padding: 4px; }
 #zoomLabel { min-width: 44px; text-align: center; font-size: 12px; color: var(--muted); }

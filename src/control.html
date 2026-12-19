@@ -121,6 +121,31 @@
       <pre id="shellOut" hidden></pre>
     </section>
 
+    <section class="panel" id="standalonePanel">
+      <div class="panel-h">Standalone show</div>
+      <small class="muted">Records your mapped show as a video and plays it on the projector, so it runs without this PC. Turn off the projector's keystone first, as for mapping.</small>
+      <div class="row"><label for="recLen">Length</label>
+        <select id="recLen">
+          <option value="30">30 seconds</option><option value="60" selected>1 minute</option><option value="120">2 minutes</option>
+          <option value="300">5 minutes</option><option value="600">10 minutes</option><option value="1800">30 minutes</option>
+        </select></div>
+      <div class="row"><label for="recSize">Size</label>
+        <select id="recSize">
+          <option value="854x480">480p · 854×480</option><option value="1280x720" selected>720p · 1280×720</option><option value="1920x1080">1080p · 1920×1080</option>
+        </select></div>
+      <div class="row wrap">
+        <button id="btnRecSend" class="primary" title="Record, copy to the projector over ADB and start playing">Record &amp; send</button>
+        <button id="btnRecSave" title="Record and save the video file on this PC">Record &amp; save…</button>
+        <button id="btnRecCancel" class="danger" hidden>Cancel</button>
+      </div>
+      <progress id="recProg" max="1" value="0" hidden></progress>
+      <div id="recMsg" class="muted"></div>
+      <div class="row wrap">
+        <button id="btnRecPlay" disabled title="Play the last video sent to the projector">Play on projector</button>
+        <button id="btnRecExport" disabled title="Save a copy of the last recording">Save last video…</button>
+      </div>
+    </section>
+
     <details class="panel">
       <summary>How to turn on ADB (Android projectors)</summary>
       <ol class="steps">
@@ -177,6 +202,7 @@
         <label class="muted" for="templateSel">Add template</label>
         <select id="templateSel"></select>
       </div>
+      <label class="chk" title="Corners of different surfaces that touch move together, and a dragged corner snaps onto a nearby one. Hold Ctrl while dragging to move a corner on its own."><input type="checkbox" id="chkLinks"> Link touching corners (Ctrl+drag to unlink)</label>
       <small class="muted">Masks always draw above surfaces (black). Use them for windows and doors, or anything that shouldn't be lit.</small>
     </section>
     <section class="panel grow-panel">
@@ -203,6 +229,7 @@
   <table>
     <tr><td>Drag corner / inside</td><td>Move corner / whole shape</td></tr>
     <tr><td>Shift + drag</td><td>Fine (¼ speed)</td></tr>
+    <tr><td>Ctrl + drag corner</td><td>Move it without the corners linked to it</td></tr>
     <tr><td>Arrows</td><td>Nudge selected corner or shape 1px (Shift 10px, Alt 0.25px)</td></tr>
     <tr><td>Tab / Shift+Tab, 1–4</td><td>Select next / previous corner, corner N</td></tr>
     <tr><td>Esc</td><td>Deselect corner, then shape</td></tr>
@@ -228,6 +255,7 @@
 <script src="themes/art.js"></script>
 <script src="themes/arcade.js"></script>
 <script src="themes/custom.js"></script>
+<script src="themes/live.js"></script>
 <script src="themes/shows.js"></script>
 <script src="slideshow.js"></script>
 <script src="renderer.js"></script>

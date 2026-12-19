@@ -53,7 +53,8 @@ function uid() { return Math.random().toString(36).slice(2, 10); }
 function rect(x, y, w, h) { return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map((p) => p.map(r2)); }
 
 function defaultState() {
-  return { version: 1, output: { width: 1280, height: 720 }, layers: [], showGuides: true, blackout: false, globalPattern: null };
+  return { version: 1, output: { width: 1280, height: 720 }, layers: [], showGuides: true, blackout: false, globalPattern: null,
+    linkCorners: localStorage.getItem('wallcaster.links') !== 'off' }; // linkCorners: not saved, read by the renderer
 }
 
 function nextNumber(prefix) {
@@ -384,6 +385,45 @@ function hitTest(p) {
   return null;
 }
 
+// ============================================================ linked corners
+// Corners of different surfaces/masks at the same spot move together (e.g. the shared
+// edge of a box's front and top faces), and a dragged corner snaps onto a nearby one.
+let linkCorners = localStorage.getItem('wallcaster.links') !== 'off';
+$('#chkLinks').checked = linkCorners;
+$('#chkLinks').addEventListener('change', (e) => {
+  linkCorners = e.target.checked;
+  state.linkCorners = linkCorners;
+  localStorage.setItem('wallcaster.links', linkCorners ? 'on' : 'off');
+  schedulePush();
+});
+const LINK_PX = 4;  // corners closer than this (screen px) count as touching
+const SNAP_PX = 10; // a dragged corner snaps onto another within this distance
+// Other layers' points touching point i of layer L (the actual point arrays, so they can be moved).
+function linkedPoints(L, i) {
+  const q0 = pointsOf(L)[i];
+  if (!q0) return [];
+  const tol = pxToOut(LINK_PX);
+  const out = [];
+  for (const o of state.layers) {
+    if (o === L || !o.visible || o.locked) continue;
+    for (const q of pointsOf(o)) if (Math.hypot(q[0] - q0[0], q[1] - q0[1]) <= tol) out.push(q);
+  }
+  return out;
+}
+// The nearest other layer's point to p within snapping distance, ignoring `skip` points.
+function snapPoint(L, p, skip) {
+  let best = null, bd = pxToOut(SNAP_PX);
+  for (const o of state.layers) {
+    if (o === L || !o.visible) continue;
+    for (const q of pointsOf(o)) {
+      if (skip.has(q)) continue;
+      const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (d <= bd) { bd = d; best = q; }
+    }
+  }
+  return best;
+}
+
 // ============================================================ mouse editing
 let drag = null;
 
@@ -401,6 +441,12 @@ ovc.addEventListener('mousedown', (e) => {
     return;
   }
   drag = { id: hit.L.id, point: hit.point, last: p, moved: false };
+  if (hit.point != null) {
+    const pt = pointsOf(hit.L)[hit.point];
+    drag.raw = [pt[0], pt[1]]; // unsnapped position, so a snapped corner can be pulled away again
+    drag.link = linkCorners && !e.ctrlKey;
+    drag.links = drag.link ? linkedPoints(hit.L, hit.point) : [];
+  }
 });
 
 window.addEventListener('mousemove', (e) => {
@@ -446,8 +492,19 @@ window.addEventListener('mousemove', (e) => {
   if (!dx && !dy) return;
   if (!drag.moved) { pushUndo(); drag.moved = true; }
   const pts = pointsOf(L);
-  const idx = drag.point != null ? [drag.point] : pts.map((_, i) => i);
-  for (const i of idx) { pts[i][0] = r2(pts[i][0] + dx); pts[i][1] = r2(pts[i][1] + dy); }
+  if (drag.point != null) {
+    const pt = pts[drag.point];
+    drag.raw[0] += dx; drag.raw[1] += dy;
+    let pos = drag.raw;
+    if (drag.link) {
+      const target = snapPoint(L, drag.raw, new Set([pt, ...drag.links]));
+      if (target) pos = target;
+    }
+    const nx = r2(pos[0]), ny = r2(pos[1]);
+    for (const q of [pt, ...drag.links]) { q[0] = nx; q[1] = ny; }
+  } else {
+    for (const q of pts) { q[0] = r2(q[0] + dx); q[1] = r2(q[1] + dy); }
+  }
   changed({ coords: true });
 });
 
@@ -514,7 +571,8 @@ window.addEventListener('keydown', (e) => {
     pushUndo(`nudge:${L.id}:${sel.point}`);
     const pts = pointsOf(L);
     const idx = sel.point != null ? [sel.point] : pts.map((_, i) => i);
-    for (const i of idx) { pts[i][0] = r2(pts[i][0] + dx * step); pts[i][1] = r2(pts[i][1] + dy * step); }
+    const extra = sel.point != null && linkCorners ? linkedPoints(L, sel.point) : [];
+    for (const q of [...idx.map((i) => pts[i]), ...extra]) { q[0] = r2(q[0] + dx * step); q[1] = r2(q[1] + dy * step); }
     changed({ coords: true });
     return;
   }
@@ -714,6 +772,13 @@ function renderInspector() {
             type: 'color', value: vals[prm.key] || '#ffffff', class: 'color',
             oninput: (e) => setParam(prm.key, e.target.value),
           })));
+        } else if (prm.type === 'file') {
+          const cur = vals[prm.key] || '';
+          const name = cur ? cur.split(/[\\/]/).pop() : 'none';
+          box.append(field(prm.label, el('div', { class: 'filepick' },
+            el('span', { class: 'fname', title: cur || '' }, name),
+            el('button', { class: 'small', onclick: async () => { const f = await api.pickTextFile(); if (f) setParam(prm.key, f); renderInspector(); } }, 'Choose…'),
+            cur ? el('button', { class: 'small', title: 'Stop using this file', onclick: () => { setParam(prm.key, ''); renderInspector(); } }, '✕') : null)));
         } else {
           box.append(field(prm.label, el('input', {
             type: 'text', value: vals[prm.key] ?? '', spellcheck: 'false',
@@ -1297,6 +1362,154 @@ $('#btnUsbTcpip').addEventListener('click', async () => {
     const out = await adbCall('usbTcpip');
     toast(`${out}. Now unplug USB and connect over Wi-Fi.`, 'ok');
   } catch { /* toast shown */ }
+});
+
+// ============================================================ standalone show
+// Renders the mapping off-screen (no guides), records it with MediaRecorder, then saves
+// it and optionally copies it to the projector over ADB and opens it in the video player.
+const rec = { busy: false, cancel: false, local: null, remote: null };
+function pickRecordingType() {
+  // VP8 WebM: Electron has no H.264 encoder (MP4 "records" empty files), and VP8 decodes
+  // on every Android version from 2.3 up, including on low-power projectors.
+  const types = ['video/webm;codecs=vp8', 'video/webm'];
+  const mime = types.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+  if (!mime) throw new Error('This computer cannot record video');
+  return { mime, ext: 'webm' };
+}
+// MediaRecorder writes WebM without a duration, so players can't seek or repeat it.
+// Insert a Duration element into the Segment's Info block (Chrome writes the Segment
+// with an unknown size and no index, so nothing else needs to change).
+function addWebmDuration(buf, ms) {
+  const b = new Uint8Array(buf);
+  const vlen = (x) => { for (let n = 1; n <= 8; n++) if (x & (0x80 >> (n - 1))) return n; return 0; };
+  const readSize = (i) => { const n = vlen(b[i]); let v = b[i] & (0xff >> n); for (let k = 1; k < n; k++) v = v * 256 + b[i + k]; return { n, v }; };
+  const limit = Math.min(b.length - 4, 8192);
+  for (let i = 0; i < limit; i++) {
+    if (b[i] !== 0x15 || b[i + 1] !== 0x49 || b[i + 2] !== 0xA9 || b[i + 3] !== 0x66) continue; // Info
+    const sz = readSize(i + 4);
+    const bodyStart = i + 4 + sz.n, bodyEnd = bodyStart + sz.v;
+    if (!sz.n || bodyEnd > b.length) return buf;
+    const body = b.subarray(bodyStart, bodyEnd);
+    for (let k = 0; k + 1 < body.length; k++) if (body[k] === 0x44 && body[k + 1] === 0x89) return buf; // already has one
+    const dur = new Uint8Array(11);
+    dur.set([0x44, 0x89, 0x88]); // Duration, 8-byte float (in TimecodeScale units, ms by default)
+    new DataView(dur.buffer).setFloat64(3, ms);
+    const newLen = body.length + dur.length;
+    const size = new Uint8Array(8); size[0] = 0x01; // 8-byte size vint
+    let v = newLen; for (let k = 7; k >= 1; k--) { size[k] = v & 0xff; v = Math.floor(v / 256); }
+    const out = new Uint8Array(b.length + dur.length + 8 - sz.n);
+    let o = 0;
+    out.set(b.subarray(0, i + 4), o); o += i + 4;
+    out.set(size, o); o += 8;
+    out.set(body, o); o += body.length;
+    out.set(dur, o); o += dur.length;
+    out.set(b.subarray(bodyEnd), o);
+    return out.buffer;
+  }
+  return buf;
+}
+function recordShow(seconds, w, h, onProgress) {
+  return new Promise((resolve, reject) => {
+    const { mime, ext } = pickRecordingType();
+    const glc = document.createElement('canvas'), ovl = document.createElement('canvas');
+    const r = new Renderer(glc, ovl, 'output');
+    r.fixedSize = [w, h];
+    const out = document.createElement('canvas');
+    out.width = w; out.height = h;
+    const octx = out.getContext('2d');
+    const stream = out.captureStream(30);
+    const mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: Math.round(Math.min(12e6, Math.max(1.5e6, w * h * 30 * 0.12))) });
+    const chunks = [];
+    mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    const cleanup = () => {
+      stream.getTracks().forEach((tr) => tr.stop());
+      const lose = r.gl.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
+    };
+    mr.onstop = () => {
+      cleanup();
+      if (rec.cancel) reject(new Error('cancelled'));
+      else resolve({ blob: new Blob(chunks, { type: mime }), ext, ms: performance.now() - start });
+    };
+    mr.onerror = (e) => { cleanup(); reject(e.error || new Error('Recording failed')); };
+    const start = performance.now();
+    const tick = (now) => {
+      if (mr.state !== 'recording') return;
+      // the live project, without guides, blackout or full-frame tests
+      r.state = { ...state, showGuides: false, blackout: false, globalPattern: null };
+      r.sel = {};
+      r.frame(now);
+      octx.drawImage(glc, 0, 0);
+      octx.drawImage(ovl, 0, 0); // masks
+      const done = (now - start) / 1000 / seconds;
+      onProgress(Math.min(1, done));
+      if (done >= 1 || rec.cancel) { mr.stop(); return; }
+      requestAnimationFrame(tick);
+    };
+    mr.start(1000);
+    requestAnimationFrame(tick);
+  });
+}
+function setRecUi(busy, msg) {
+  rec.busy = busy;
+  $('#btnRecSend').disabled = busy; $('#btnRecSave').disabled = busy;
+  $('#btnRecCancel').hidden = !busy;
+  $('#recProg').hidden = !busy;
+  if (msg != null) $('#recMsg').textContent = msg;
+  $('#btnRecPlay').disabled = busy || !rec.remote;
+  $('#btnRecExport').disabled = busy || !rec.local;
+}
+const fmtTime = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.round(s)}s`);
+async function runStandalone(send) {
+  if (rec.busy) return;
+  if (!state.layers.some((L) => L.kind === 'quad' && L.visible)) { toast('Add a surface with some content first', 'warn'); return; }
+  if (send && adbState !== 'device') { toast('Connect to the projector first (Projector panel above)', 'warn'); return; }
+  const seconds = Number($('#recLen').value) || 60;
+  const [w, h] = $('#recSize').value.split('x').map(Number);
+  const estMB = Math.min(12e6, Math.max(1.5e6, w * h * 30 * 0.12)) * seconds / 8 / 1048576;
+  if (estMB > 900) { toast(`That would be about ${Math.round(estMB)} MB. Choose a shorter length or a smaller size.`, 'warn'); return; }
+  rec.cancel = false;
+  setRecUi(true, `Recording… keep this window open (${fmtTime(seconds)})`);
+  try {
+    const { blob, ext, ms } = await recordShow(seconds, w, h, (f) => {
+      $('#recProg').value = f;
+      $('#recMsg').textContent = `Recording… keep this window open (${fmtTime(seconds * (1 - f))} left)`;
+    });
+    $('#recMsg').textContent = 'Saving…';
+    const saved = await api.saveRecording(addWebmDuration(await blob.arrayBuffer(), ms), ext);
+    rec.local = saved.path;
+    const mb = (saved.size / 1048576).toFixed(1);
+    if (!send) {
+      setRecUi(false, `Recorded ${fmtTime(seconds)} (${mb} MB).`);
+      const p = await api.exportRecording(saved.path);
+      if (p) toast(`Saved ${p.split(/[\\/]/).pop()}`, 'ok');
+      return;
+    }
+    $('#recProg').removeAttribute('value'); // indeterminate while copying
+    $('#recMsg').textContent = `Copying ${mb} MB to the projector…`;
+    rec.remote = await api.pushRecording(saved.path);
+    $('#recMsg').textContent = 'Starting playback…';
+    await api.playRecording(rec.remote);
+    setRecUi(false, `Playing on the projector. It's saved there as Movies/WallCaster/${rec.remote.split('/').pop()}. Turn on repeat in the player to loop it.`);
+    toast('Show sent to the projector', 'ok');
+  } catch (e) {
+    if (e.message === 'cancelled') setRecUi(false, 'Cancelled.');
+    else { setRecUi(false, ''); toast(cleanErr(e), 'error'); }
+  } finally {
+    $('#recProg').value = 0;
+    if (rec.busy) setRecUi(false);
+  }
+}
+$('#btnRecSend').addEventListener('click', () => runStandalone(true));
+$('#btnRecSave').addEventListener('click', () => runStandalone(false));
+$('#btnRecCancel').addEventListener('click', () => { rec.cancel = true; });
+$('#btnRecPlay').addEventListener('click', async () => {
+  if (!rec.remote) return;
+  try { await api.playRecording(rec.remote); toast('Playing on the projector', 'ok'); } catch (e) { toast(cleanErr(e), 'error'); }
+});
+$('#btnRecExport').addEventListener('click', async () => {
+  if (!rec.local) return;
+  try { const p = await api.exportRecording(rec.local); if (p) toast(`Saved ${p.split(/[\\/]/).pop()}`, 'ok'); } catch (e) { toast(cleanErr(e), 'error'); }
 });
 
 document.querySelectorAll('[data-key]').forEach((b) => b.addEventListener('click', async () => {

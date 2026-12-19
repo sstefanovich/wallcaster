@@ -22,6 +22,17 @@ contextBridge.exposeInMainWorld('api', {
   pickPhotoFolder: () => ipcRenderer.invoke('media:pickFolder'),
   scanPhotoFolder: (folder) => ipcRenderer.invoke('media:scanFolder', folder),
 
+  // live info
+  weather: (place, units) => ipcRenderer.invoke('live:weather', place, units),
+  pickTextFile: () => ipcRenderer.invoke('live:pickText'),
+  readTextFile: (file) => ipcRenderer.invoke('live:readText', file),
+
+  // standalone show
+  saveRecording: (bytes, ext) => ipcRenderer.invoke('standalone:save', bytes, ext),
+  exportRecording: (src) => ipcRenderer.invoke('standalone:export', src),
+  pushRecording: (src) => ipcRenderer.invoke('standalone:push', src),
+  playRecording: (remote) => ipcRenderer.invoke('standalone:play', remote),
+
   // projector control
   adb: (method, ...args) => ipcRenderer.invoke('adb', method, ...args),
 });

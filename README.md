@@ -8,13 +8,16 @@
 
 - **Corner-pin mapping:** add a surface for each flat face, then drag its four corners onto the real object. Each surface is warped with a true perspective (homography) transform in WebGL.
 - **Masks** black out areas that must stay dark, such as windows or the background around a box. You can feather their edges or invert them.
+- **Linked corners:** corners of different surfaces that touch move together, and a dragged corner snaps onto a nearby one. Mapping the faces of a box becomes quick.
 - **Join surfaces:** spread one picture across several surfaces, for example two wall panels or the faces of a box.
 - **Framing:** zoom, move and rotate the picture inside a surface without moving the surface.
 - **A large editor:** zoom and pan the view, and grab corners even outside the projection.
 - **Test patterns:** a focus star, an alignment grid, colour bars and per-surface ID patterns.
 - **Over 60 animated scenes:** Christmas, Halloween, other holidays, nature, 3D illusions, art homages, self-playing arcade games, and make-your-own signs and messages. Most scenes have settings.
 - **Templates** set up a whole display in one click, for example a Christmas wall, presents, a 3D box illusion or an art gallery.
+- **Live info:** weather with a forecast, an info board (clock, date, weather and rotating messages), and text read from a file that updates when you edit the file.
 - **Your own media:** images, videos, and photo slideshows from a folder.
+- **Standalone mode (Android projectors):** record the mapped show as a video, copy it to the projector over ADB and play it there, with no PC needed.
 - **Show playlists** cycle themes automatically.
 - **Projector control (optional, Android projectors):** remote keys, power, volume, apps, battery, screenshots and a shell over Wi-Fi ADB.
 - **Saving:** projects are plain JSON files, and your work is also autosaved.
@@ -95,11 +98,12 @@ Mapping doesn't need ADB. If your projector can't do it, untick **Projector cont
 1. **+ Surface** for every flat face (wall panel, box face, door). Drag its corners onto the physical corners while you watch the projection. Corner colours match the test pattern: 1 red top-left, 2 green top-right, 3 blue bottom-right, 4 yellow bottom-left.
 2. **Editor view:** scroll to zoom, and drag empty space (or middle-drag) to pan. The buttons at the bottom right are −/+, **Fit** (Ctrl+0) and **Show all**, which zooms out to show corners outside the projection. A surface with corners outside the projection also gets a **Pull corners back inside** button in the Inspector.
 3. **Fine-tune:** arrow keys nudge 1 px (Shift 10, Alt 0.25), Tab cycles corners, and Shift+drag moves at ¼ speed.
-4. **+ Mask** for areas that must stay dark. Double-click an edge to add a point, and right-click a point to remove it. **Invert** blacks out everything *outside* the mask.
-5. **Join** surfaces (Inspector → Join → Group A, B…) to spread one picture across them. Changing the content of one joined surface changes all of them.
-6. **Pick content** for each surface: test patterns, colours, scenes, or your own images, videos and photo folders.
-7. **Frame the content:** Inspector → *Framing the content* has Zoom, Move and Rotate for the picture inside a surface. You can also **Alt+drag** inside a surface to slide its picture, and **Alt+scroll** to zoom it.
-8. **Show time:** untick **Guides on projector** (or press **G**) to hide outlines, **lock** your surfaces, and **save** (Ctrl+S). Press **B** for a quick blackout.
+4. **Boxes and shared edges:** with **Link touching corners** on (Layers panel), drag a corner onto another surface's corner and it snaps there. From then on the two move together, shown by a dashed ring. Hold **Ctrl** while dragging to move one on its own. Dragging a whole surface moves only that surface.
+5. **+ Mask** for areas that must stay dark. Double-click an edge to add a point, and right-click a point to remove it. **Invert** blacks out everything *outside* the mask.
+6. **Join** surfaces (Inspector → Join → Group A, B…) to spread one picture across them. Changing the content of one joined surface changes all of them.
+7. **Pick content** for each surface: test patterns, colours, scenes, or your own images, videos and photo folders.
+8. **Frame the content:** Inspector → *Framing the content* has Zoom, Move and Rotate for the picture inside a surface. You can also **Alt+drag** inside a surface to slide its picture, and **Alt+scroll** to zoom it.
+9. **Show time:** untick **Guides on projector** (or press **G**) to hide outlines, **lock** your surfaces, and **save** (Ctrl+S). Press **B** for a quick blackout.
 
 Indoor tips: dim the room lights, because projectors are easily washed out. A matte white or light-coloured wall works best. Black areas give off no light, so the edge of the projector's image disappears. Light-coloured or white-wrapped boxes show colours best.
 
@@ -117,6 +121,7 @@ Pick scenes from **Content** in the Inspector. Most have settings (colours, text
 | Art | Homages in the style of public-domain painters: water lilies (after Monet), swirling starry night (after Van Gogh), great waves (after Hokusai), magic squares (after Klee), primary grid (after Mondrian), concentric circles (after Kandinsky), sketchbook (after da Vinci). Each can have a gold, black or wood picture frame. |
 | Arcade | Original self-playing games: Brick breaker, Snake, Neon paddle rally, Pixel platform runner, Space shooter, plus an attract screen with your own title and high scores. Optional CRT scanlines. |
 | Make your own | Scrolling message (LED / neon / ticker), Neon sign, Countdown / clock, Colour wash, Confetti & particles, Scrolling pattern, Animated title. Use `\|` in text for a new line. |
+| Live info | Weather (now, or now plus the next days; °F or °C), Info board (clock, date, weather and rotating messages), Text from a file (one line at a time, a scrolling ticker, or every line at once) |
 | Shows | Theme show playlists that cycle the scenes above automatically |
 
 **Templates** (toolbar → *Add template*): Christmas wall, Christmas presents, Halloween wall, 3D box illusion, Art gallery wall, Hole in the wall, Waterfall over two panels. They are laid out on a 1280×720 frame and scaled to your resolution. Drag each surface onto your objects, and delete the ones you don't need.
@@ -125,6 +130,12 @@ Pick scenes from **Content** in the Inspector. Most have settings (colours, text
 - *Hollow room* and *Infinite tunnel* make a flat wall look like it opens up. Map them onto a rectangle and mask around it.
 - For *Moving light on a box*, tell each face which way it points (top / front / left / right). A light then circles the box and shades each face, so a plain cardboard box looks lit. Try the **3D box illusion** template.
 - *Neon edge trace*, *Colour cascade*, *Build & crumble* and *Liquid fills* coordinate across surfaces in layer-list order. Reorder the layers to change the sequence.
+
+### Live info
+
+- **Weather:** type a city in the Inspector, for example `Denver, CO` or `London`. Latitude and longitude such as `39.74, -104.99` also work. Forecasts come from [Open-Meteo](https://open-meteo.com/), which is free and needs no account. Only the place you type is sent, and the forecast refreshes every 15 minutes. If the internet drops, the last forecast stays on screen.
+- **Text from a file:** choose a `.txt` file with one message per line. Lines starting with `#` are skipped. Edit and save the file in any editor, and the wall updates within a few seconds. You can even keep the file in a synced folder (OneDrive, Dropbox) and update it from your phone.
+- **Info board:** a clock and date, today's weather (if you enter a city), and messages that rotate. Type the messages in the Inspector, separated by `|`, or read them from a file.
 
 ### Photo slideshows
 
@@ -135,12 +146,25 @@ Choose Content → **Photo slideshow (folder)…** and pick a folder. Every pict
 - **Transition:** slow zoom & pan, crossfade or cut. **Order:** shuffle or by file name.
 - **Reload** picks up newly added photos. Photos are shrunk on loading (longest side 1280 px), and phone-photo rotation is respected.
 
+## Standalone show (no PC)
+
+For Android projectors you can control over ADB. In the **Standalone show** panel (left side, with *Projector controls* on):
+
+1. Map your surfaces and choose content as usual.
+2. Pick a **Length** (30 seconds to 30 minutes) and a **Size**. Use your projector's native resolution, or 720p.
+3. Click **Record & send**. WallCaster records the show in real time (keep the window open), copies it to the projector's `Movies/WallCaster` folder and opens it in the projector's video player. Click **Record & save…** to keep a copy on the PC instead.
+
+Turn on **repeat** in the projector's video player to loop the show. Later you can start it from the projector's own gallery or file manager, with no PC at all. The video is VP8 WebM, which every Android version since 2.3 can play.
+
+The recording is a snapshot. Live info (clock, weather, text files) stays as it was when recorded, and photo slideshows show only the photos that came up during the recording.
+
 ## Keyboard shortcuts
 
 | Keys | Action |
 |---|---|
 | Drag corner / inside a surface | Move a corner / the whole surface |
 | Shift + drag | Fine movement (¼ speed) |
+| Ctrl + drag corner | Move a corner without the corners linked to it |
 | Arrows | Nudge 1 px (Shift 10 px, Alt 0.25 px) |
 | Tab / Shift+Tab, 1–4 | Next / previous corner, corner N |
 | Scroll · drag empty space | Zoom · pan the editor view |

@@ -9,6 +9,11 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const adb = require('./lib/adb');
 
+// The GPU video encoder can silently produce empty recordings (seen on Windows: the
+// first recordings of a session were 0 bytes). The software VP8 encoder is reliable and
+// fast enough for show videos. Video *playback* stays hardware-accelerated.
+app.commandLine.appendSwitch('disable-accelerated-video-encode');
+
 let controlWin = null;
 let outputWin = null;
 let lastState = null;
@@ -199,6 +204,114 @@ ipcMain.handle('media:scanFolder', (_e, folder) => {
   if (typeof folder !== 'string' || !fs.existsSync(folder)) return null;
   return scanPhotos(folder);
 });
+
+// ---- IPC: live info (weather, text files) ----------------------------------
+// Weather comes from Open-Meteo (free, no account or key). Only the place name the
+// user typed is sent. Results are cached so both windows share one request.
+const geoCache = new Map();
+const weatherCache = new Map();
+const WEATHER_TTL = 15 * 60 * 1000;
+async function getJson(url) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 12000);
+  try {
+    const r = await fetch(url, { signal: ctl.signal, headers: { 'User-Agent': 'WallCaster' } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+async function geocode(place) {
+  const m = place.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (m) return { lat: +m[1], lon: +m[2], name: `${(+m[1]).toFixed(2)}, ${(+m[2]).toFixed(2)}` };
+  const key = place.toLowerCase();
+  if (geoCache.has(key)) return geoCache.get(key);
+  // "Springfield, IL" → search the first part, prefer a result matching the rest
+  const [name, ...rest] = place.split(',').map((s) => s.trim()).filter(Boolean);
+  const j = await getJson(`https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&format=json&name=${encodeURIComponent(name)}`);
+  const list = (j && j.results) || [];
+  if (!list.length) throw new Error(`Couldn't find "${place}"`);
+  const want = rest.join(' ').toLowerCase();
+  const hit = (want && list.find((r) => [r.admin1, r.country, r.country_code].some((v) => v && (v.toLowerCase() === want || v.toLowerCase().startsWith(want))))) || list[0];
+  const g = { lat: hit.latitude, lon: hit.longitude, name: hit.name };
+  geoCache.set(key, g);
+  return g;
+}
+const inflight = new Map();
+ipcMain.handle('live:weather', async (_e, place, units) => {
+  place = String(place || '').trim().slice(0, 100);
+  if (!place) return { error: 'Enter a city in the Inspector' };
+  const f = units === 'c';
+  const key = `${place.toLowerCase()}|${f ? 'c' : 'f'}`;
+  const hit = weatherCache.get(key);
+  if (hit && Date.now() - hit.at < WEATHER_TTL) return hit.data;
+  if (inflight.has(key)) return inflight.get(key);
+  const p = (async () => {
+    try {
+      const g = await geocode(place);
+      const q = new URLSearchParams({
+        latitude: g.lat, longitude: g.lon, timezone: 'auto', forecast_days: '5',
+        current: 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m,is_day',
+        daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+        temperature_unit: f ? 'celsius' : 'fahrenheit', wind_speed_unit: f ? 'kmh' : 'mph',
+      });
+      const j = await getJson(`https://api.open-meteo.com/v1/forecast?${q}`);
+      const c = j.current || {}, d = j.daily || {};
+      const data = {
+        place: g.name, units: f ? 'C' : 'F', wind: f ? 'km/h' : 'mph',
+        current: { temp: c.temperature_2m, feels: c.apparent_temperature, code: c.weather_code, windSpeed: c.wind_speed_10m, humidity: c.relative_humidity_2m, isDay: !!c.is_day },
+        daily: (d.time || []).map((t, i) => ({ date: t, code: d.weather_code[i], max: d.temperature_2m_max[i], min: d.temperature_2m_min[i], rain: d.precipitation_probability_max ? d.precipitation_probability_max[i] : null })),
+        at: Date.now(),
+      };
+      weatherCache.set(key, { at: Date.now(), data });
+      return data;
+    } catch (e) {
+      const data = { error: e.name === 'AbortError' ? 'Weather service timed out' : e.message };
+      if (hit) return { ...hit.data, stale: true }; // keep showing the last good forecast
+      weatherCache.set(key, { at: Date.now() - WEATHER_TTL + 60000, data }); // retry in a minute
+      return data;
+    } finally { inflight.delete(key); }
+  })();
+  inflight.set(key, p);
+  return p;
+});
+
+const TEXT_EXT = new Set(['.txt', '.md', '.csv', '.log']);
+ipcMain.handle('live:pickText', async () => {
+  const r = await dialog.showOpenDialog(controlWin, { title: 'Choose a text file', properties: ['openFile'], filters: [{ name: 'Text', extensions: ['txt', 'md', 'csv', 'log'] }] });
+  return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+});
+ipcMain.handle('live:readText', (_e, file) => {
+  if (typeof file !== 'string' || !TEXT_EXT.has(path.extname(file).toLowerCase())) return { error: 'Choose a .txt file' };
+  try {
+    const st = fs.statSync(file);
+    if (st.size > 256 * 1024) return { error: 'File is too large (max 256 KB)' };
+    return { text: fs.readFileSync(file, 'utf8'), mtime: st.mtimeMs, name: path.basename(file) };
+  } catch { return { error: `Can't read ${path.basename(file)}` }; }
+});
+
+// ---- IPC: standalone show (record → save / send to the projector) ----------
+const videosDir = () => path.join(app.getPath('userData'), 'videos');
+ipcMain.handle('standalone:save', (_e, bytes, ext) => {
+  if (!['mp4', 'webm'].includes(ext)) throw new Error('Unsupported video type');
+  fs.mkdirSync(videosDir(), { recursive: true });
+  const file = path.join(videosDir(), `wallcaster-show.${ext}`);
+  fs.writeFileSync(file, Buffer.from(bytes));
+  return { path: file, size: fs.statSync(file).size };
+});
+const insideVideos = (p) => typeof p === 'string' && path.resolve(p).startsWith(path.resolve(videosDir()) + path.sep);
+ipcMain.handle('standalone:export', async (_e, src) => {
+  if (!insideVideos(src)) throw new Error('No recording to save');
+  const ext = path.extname(src).slice(1);
+  const r = await dialog.showSaveDialog(controlWin, { title: 'Save show video', defaultPath: `WallCaster show.${ext}`, filters: [{ name: 'Video', extensions: [ext] }] });
+  if (r.canceled || !r.filePath) return null;
+  fs.copyFileSync(src, r.filePath);
+  return r.filePath;
+});
+ipcMain.handle('standalone:push', (_e, src) => {
+  if (!insideVideos(src)) throw new Error('No recording to send');
+  return adb.pushFile(src, '/sdcard/Movies/WallCaster', path.basename(src));
+});
+ipcMain.handle('standalone:play', (_e, remote) => adb.playVideo(remote));
 
 // ---- IPC: ADB --------------------------------------------------------------
 const ADB_METHODS = new Set([
